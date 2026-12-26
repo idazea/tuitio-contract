@@ -139,7 +139,20 @@ pub enum DataKey {
     NextTemplateId,
     /// (term_amount, terms_total) by template id.
     Template(u64),
+    /// Monotonic count of grants created by a sponsor.
+    SponsorGrantCount(Address),
+    /// Grant id by (sponsor, creation position), so a sponsor's grants can be
+    /// walked on-chain without loading every grant in the contract.
+    SponsorGrantAt(Address, u32),
 }
 
 /// Maximum accepted length for an evidence hash, in bytes.
 pub const MAX_EVIDENCE_HASH_LEN: u32 = 256;
+
+/// Largest page returned by paginated index views, to keep a call inside the
+/// ledger's read budget regardless of what the caller asks for.
+///
+/// Mainnet allows 400 ledger entries in a transaction's footprint. A page of
+/// 100 would spend a quarter of that on one read and leave little room for the
+/// rest of the transaction, so the cap is half that.
+pub const MAX_PAGE: u32 = 50;

@@ -644,7 +644,7 @@ Generated from `tuition_escrow.wasm`.
 
 | Summary | |
 |---|---|
-| Entrypoints | 25 |
+| Entrypoints | 27 |
 | Types | 7 |
 | Error enums | 1 |
 | Events | 12 |
@@ -953,6 +953,36 @@ Result&lt;Vec&lt;[`Term`](#type-tuition-escrow-term)&gt;, [`EscrowError`](#error
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21)
 
+<a id="entry-tuition-escrow-grants-by-sponsor"></a>
+#### `tuition_escrow.grants_by_sponsor`
+
+```text
+grants_by_sponsor(sponsor: address, start: u32, limit: u32) -> Vec<u64>
+```
+
+Returns grant ids created by `sponsor` in creation order.
+
+`start` is a per-sponsor position, not a grant id: position 0 is the
+first grant this sponsor ever created. Pages are stable because
+positions are append-only and never reused, even after a grant
+completes or is cancelled — filtering by status is the caller's
+decision. A `start` past the end (or an unknown sponsor) returns an
+empty vector rather than an error, so a caller can page until the
+result is short.
+
+`limit` is clamped to [`MAX_PAGE`] so one call cannot exceed the
+ledger's read budget.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `sponsor` | `address` | — |
+| `start` | `u32` | — |
+| `limit` | `u32` | — |
+
+**Returns**
+
+Vec&lt;`u64`&gt;
+
 <a id="entry-tuition-escrow-initialize"></a>
 #### `tuition_escrow.initialize`
 
@@ -1165,6 +1195,23 @@ Result&lt;Vec&lt;`u64`&gt;, [`EscrowError`](#errors-tuition-escrow-escrowerror)&
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21)
 
+<a id="entry-tuition-escrow-sponsor-grant-count"></a>
+#### `tuition_escrow.sponsor_grant_count`
+
+```text
+sponsor_grant_count(sponsor: address) -> u32
+```
+
+Number of grants ever created by `sponsor`, regardless of current status.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `sponsor` | `address` | — |
+
+**Returns**
+
+`u32`
+
 <a id="entry-tuition-escrow-sweep"></a>
 #### `tuition_escrow.sweep`
 
@@ -1359,6 +1406,8 @@ Terms settle strictly in order. A term moves
 | `Claimed` | (`u64`, `u32`) | Amount already claimed from a term by partial release. |
 | `NextTemplateId` | `()` | — |
 | `Template` | `u64` | (term_amount, terms_total) by template id. |
+| `SponsorGrantCount` | `address` | Monotonic count of grants created by a sponsor. |
+| `SponsorGrantAt` | (`address`, `u32`) | Grant id by (sponsor, creation position), so a sponsor's grants can be<br>walked on-chain without loading every grant in the contract. |
 
 <a id="errors-tuition-escrow"></a>
 ### Errors

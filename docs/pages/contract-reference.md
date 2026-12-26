@@ -172,6 +172,13 @@ beneficiary's grant index. Emits `grant_pruned` once per removed grant.
   client can render progress without pulling the whole timeline
 - `get_terms(grant_id) -> Result<Vec<Term>, Error>` — full ordered timeline
 - `beneficiary_grants(beneficiary) -> Vec<u64>` — grant ids for one student
+- `grants_by_sponsor(sponsor: Address, start: u32, limit: u32) -> Vec<u64>` —
+  paginated grant ids created by `sponsor` in creation order; `start` is a
+  per-sponsor append-only position, `limit` is clamped to 50, and an unknown
+  sponsor or out-of-range `start` returns an empty vector. Includes active,
+  completed, and cancelled grants
+- `sponsor_grant_count(sponsor: Address) -> u32` — total number of grants ever
+  created by `sponsor`
 - `settleable(grant_ids) -> Result<Vec<u64>, Error>` — prefilter a sweep batch
 - `locked_amount(grant_id) -> Result<i128, Error>` — amount still in escrow
 - `get_config() -> Result<Config, Error>` · `next_grant_id() -> u64`

@@ -46,7 +46,7 @@ pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
 pub use types::{
     Config, DataKey, Grant, GrantStatus, Term, TermCounts, TermStatus, CONTRACT_VERSION,
-    MAX_EVIDENCE_HASH_LEN,
+    MAX_EVIDENCE_HASH_LEN, MAX_PAGE,
 };
 
 use soroban_sdk::{contract, contractimpl, token, Address, Env, String, Vec};
@@ -264,6 +264,7 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
         };
         Self::put_grant(&env, grant_id, &grant);
         Self::index_beneficiary(&env, &beneficiary, grant_id);
+        Self::index_sponsor_grant(&env, &sponsor, grant_id)?;
         env.storage()
             .instance()
             .set(&DataKey::NextGrantId, &(grant_id + 1));
@@ -1551,6 +1552,47 @@ assert_eq!(escrow.next_grant_id(), 0);
             .unwrap_or(0)
     }
 
+    /// Returns grant ids created by `sponsor` in creation order.
+    ///
+    /// `start` is a per-sponsor position, not a grant id: position 0 is the
+    /// first grant this sponsor ever created. Pages are stable because
+    /// positions are append-only and never reused, even after a grant
+    /// completes or is cancelled — filtering by status is the caller's
+    /// decision. A `start` past the end (or an unknown sponsor) returns an
+    /// empty vector rather than an error, so a caller can page until the
+    /// result is short.
+    ///
+    /// `limit` is clamped to [`MAX_PAGE`] so one call cannot exceed the
+    /// ledger's read budget.
+    pub fn grants_by_sponsor(env: Env, sponsor: Address, start: u32, limit: u32) -> Vec<u64> {
+        let total = Self::load_sponsor_grant_count(&env, &sponsor);
+        let mut page = Vec::new(&env);
+        if start >= total || limit == 0 {
+            return page;
+        }
+        let capped = limit.min(MAX_PAGE);
+        let end = start.saturating_add(capped).min(total);
+
+        for position in start..end {
+            let key = DataKey::SponsorGrantAt(sponsor.clone(), position);
+            if let Some(grant_id) = env.storage().persistent().get::<_, u64>(&key) {
+                // An expired entry is skipped by the branch above, which would
+                // silently shorten a page, so a read keeps the index alive.
+                // This adds no footprint entries: the key is already in it.
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+                page.push_back(grant_id);
+            }
+        }
+        page
+    }
+
+    /// Number of grants ever created by `sponsor`, regardless of current status.
+    pub fn sponsor_grant_count(env: Env, sponsor: Address) -> u32 {
+        Self::load_sponsor_grant_count(&env, &sponsor)
+    }
+
     // ----- internal ---------------------------------------------------------
 
     fn config(env: &Env) -> Result<Config, EscrowError> {
@@ -1599,6 +1641,42 @@ assert_eq!(escrow.next_grant_id(), 0);
         env.storage()
             .persistent()
             .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+    }
+
+    /// Records the grant's per-sponsor creation position so
+    /// [`Self::grants_by_sponsor`] can page through a sponsor's grants without
+    /// loading every grant in the contract. Positions are append-only and never
+    /// reused, so existing pages stay stable as the sponsor creates more
+    /// grants.
+    fn index_sponsor_grant(env: &Env, sponsor: &Address, grant_id: u64) -> Result<(), EscrowError> {
+        let count_key = DataKey::SponsorGrantCount(sponsor.clone());
+        let count: u32 = env.storage().persistent().get(&count_key).unwrap_or(0);
+        let next_count = count.checked_add(1).ok_or(EscrowError::Overflow)?;
+
+        let pos_key = DataKey::SponsorGrantAt(sponsor.clone(), count);
+        env.storage().persistent().set(&pos_key, &grant_id);
+        env.storage()
+            .persistent()
+            .extend_ttl(&pos_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+
+        env.storage().persistent().set(&count_key, &next_count);
+        env.storage()
+            .persistent()
+            .extend_ttl(&count_key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+        Ok(())
+    }
+
+    fn load_sponsor_grant_count(env: &Env, sponsor: &Address) -> u32 {
+        let key = DataKey::SponsorGrantCount(sponsor.clone());
+        match env.storage().persistent().get::<_, u32>(&key) {
+            Some(count) => {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+                count
+            }
+            None => 0,
+        }
     }
 
     /// Terms default to `Pending` rather than being written at creation, so a
